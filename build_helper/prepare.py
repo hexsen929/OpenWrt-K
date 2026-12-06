@@ -544,6 +544,9 @@ def prepare_cfg(config: dict[str, Any],
     # 应用配置
     openwrt.apply_config(config["openwrt"])
     openwrt.make_defconfig()
+    for package_name in get_selected_package_names(config["openwrt"]):
+        if os.path.isfile(os.path.join(local_packages_path, package_name, "Makefile")) and openwrt.get_package_config(package_name) != "y":
+            raise RuntimeError(f"本地软件包 {package_name} 未进入最终配置，请检查软件包元数据")
     if not openwrt.check_package_dependencies():
         msg = f"{cfg_name} 存在软件包依赖错误，请先修复依赖再继续编译"
         raise RuntimeError(msg)

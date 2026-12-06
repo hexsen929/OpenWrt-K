@@ -34,6 +34,9 @@ permissions:
   actions: write
   contents: write
   discussions: write
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 env:
   GITHUB_TOKEN: ${{ github.token }}
   BUILD_HELPER_DEBUG: true

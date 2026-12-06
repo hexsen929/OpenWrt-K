@@ -10,6 +10,12 @@ from build_helper.utils.upstream import (create_tuic_package, normalize_vlmcsd, 
 
 
 class UpstreamUpdateTests(unittest.TestCase):
+    def test_local_luci_packages_are_visible_to_metadata_scan(self):
+        for path in Path("packages").glob("*/Makefile"):
+            content = path.read_text()
+            if "luci.mk" in content:
+                self.assertIn("BuildPackage", content, str(path))
+
     def test_project_and_generator_defaults_do_not_restore_commit_pins(self):
         for path in Path("config").rglob("*.config"):
             self.assertIsNone(re.search(r"^EXT_PACKAGES_COMMIT\[", path.read_text(), re.MULTILINE), str(path))
