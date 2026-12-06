@@ -1,0 +1,16 @@
+{
+  "source_packages": [
+    {"path": "feeds/packages/net/cloudflared", "repository": "cloudflare/cloudflared", "tag_prefix": ""},
+    {"path": "package/cmzj_packages/frp", "repository": "fatedier/frp"},
+    {"path": "feeds/packages/net/tailscale", "repository": "tailscale/tailscale"},
+    {"path": "package/cmzj_packages/hexsen929/mosdns", "repository": "IrineSistiana/mosdns"},
+    {"path": "package/cmzj_packages/openwrt-passwall-packages/sing-box", "repository": "SagerNet/sing-box"},
+    {"path": "package/cmzj_packages/openwrt-passwall-packages/xray-core", "repository": "XTLS/Xray-core"},
+    {"path": "package/cmzj_packages/openwrt-passwall-packages/hysteria", "repository": "HyNetworks/hysteria", "tag_prefix": "app/v"},
+    {"path": "package/cmzj_packages/openwrt-passwall-packages/smartdns", "repository": "pymumu/smartdns", "tag_prefix": "Release", "ref_variable": "PKG_SOURCE_VERSION"}
+  ],
+  "binary_packages": [
+    {"path": "package/cmzj_packages/hexsen929/lucky", "repository": "gdy666/lucky", "kind": "lucky"},
+    {"path": "package/cmzj_packages/tuic-client", "repository": "Itsusinn/tuic", "kind": "tuic-client"}
+  ]
+}

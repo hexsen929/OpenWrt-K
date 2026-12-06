@@ -9,6 +9,7 @@ import subprocess
 import tarfile
 from datetime import datetime, timedelta, timezone
 from multiprocessing.pool import Pool
+from pathlib import Path
 from typing import Any
 
 import pygit2
@@ -22,6 +23,8 @@ from .utils.openwrt import OpenWrt
 from .utils.paths import paths
 from .utils.repo import compiler, get_current_commit, get_release_suffix, user_repo
 from .utils.upload import uploader
+from .utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs,
+                             remove_package_duplicates, stable_version, update_lucky, update_source_package)
 from .utils.utils import apply_patch, parse_config, parse_optional_config
 
 
@@ -174,12 +177,18 @@ def parse_configs() -> dict[str, dict[str, Any]]:
 
         configs[name]["compile"] = parse_config(os.path.join(k_config_path, "compile.config"),
                                                 ("openwrt_tag/branch", "kmod_compile_exclude_list", "use_cache"))
+        configs[name]["compile"].update(parse_optional_config(os.path.join(k_config_path, "compile.config"), ("feeds_branch",)))
 
         if isinstance(configs[name]["compile"]["kmod_compile_exclude_list"], str):
             configs[name]["compile"]["kmod_compile_exclude_list"] = [configs[name]["compile"]["kmod_compile_exclude_list"]]
 
         configs[name]["openwrtext"] = parse_config(os.path.join(k_config_path, "openwrtext.config"), ("ipaddr", "timezone", "zonename", "golang_version"))
         configs[name]["source_pins"] = parse_optional_config(os.path.join(k_config_path, "source_pins.config"), SOURCE_PIN_KEYS)
+        updates_path = os.path.join(k_config_path, "upstream_updates.json")
+        configs[name]["upstream_updates"] = {}
+        if os.path.isfile(updates_path):
+            with open(updates_path, encoding="utf-8") as f:
+                configs[name]["upstream_updates"] = json.load(f)
         extpackages_config = os.path.join(k_config_path, "extpackages.config")
         configs[name]["extpackages"] = {}
         if os.path.isfile(extpackages_config):
@@ -256,6 +265,22 @@ def clone(repo: str, path: str, branch: str | None, commit: str | None) -> tuple
     return repo, branch or "", commit, path
 
 def prepare(configs: dict[str, dict[str, Any]]) -> None:
+    releases = {}
+    for config in configs.values():
+        config["upstream_releases"] = {}
+        for specs in config["upstream_updates"].values():
+            for spec in specs:
+                repository = spec["repository"]
+                if repository not in releases:
+                    release = get_gh_repo_last_releases(repository, os.getenv("GITHUB_TOKEN"))
+                    if not release:
+                        raise RuntimeError(f"无法获取 {repository} 最新稳定版本，停止构建以避免继续打包旧版")
+                    version = stable_version(release, spec.get("tag_prefix", "v"))
+                    releases[repository] = {key: release[key] for key in ("tag_name", "draft", "prerelease")}
+                    releases[repository]["assets"] = [{"name": asset["name"], "digest": asset.get("digest")}
+                                                       for asset in release.get("assets", [])]
+                    logger.info("本次构建解析 %s 最新稳定版: %s", repository, version)
+                config["upstream_releases"][repository] = releases[repository]
     # clone拓展软件源码
     logger.info("开始克隆拓展软件源码...")
     to_clone: set[tuple[str, str, str | None]] = {
@@ -387,6 +412,9 @@ def prepare_cfg(config: dict[str, Any],
     openwrt = OpenWrt(openwrt_path, tag_branch)
 
     logger.info("%s开始更新feeds...", cfg_name)
+    if branch := config["compile"].get("feeds_branch"):
+        feed_path = Path(openwrt.path) / "feeds.conf.default"
+        feed_path.write_text(refresh_feed_refs(feed_path.read_text(encoding="utf-8"), branch), encoding="utf-8")
     openwrt.feed_update()
 
     logger.info("%s开始更新netdata、smartdns...", cfg_name)
@@ -401,12 +429,6 @@ def prepare_cfg(config: dict[str, Any],
                     os.path.join(openwrt.path, "feeds", "luci", "applications", "luci-app-smartdns"), symlinks=True)
     shutil.copytree(cloned_repos[get_repo_key("https://github.com/pymumu/openwrt-smartdns", "master", config["source_pins"].get("openwrt_smartdns_commit"))],
                     os.path.join(openwrt.path, "feeds", "packages", "net", "smartdns"), symlinks=True)
-    logger.info("%s为smartdns应用下载修复补丁", cfg_name)
-    smartdns_patch_path = os.path.join(paths.openwrt_k, "patches", "smartdns-fix-download.patch")
-    with open(smartdns_patch_path, encoding="utf-8") as f:
-        if not apply_patch(f.read(), os.path.join(openwrt.path, "feeds", "packages", "net", "smartdns")):
-            msg = f"{cfg_name} 应用smartdns下载修复补丁失败"
-            raise RuntimeError(msg)
 
     logger.info("%s处理软件包...", cfg_name)
     for pkg_name, pkg in config["extpackages"].items():
@@ -428,12 +450,7 @@ def prepare_cfg(config: dict[str, Any],
                     msg = f"{cfg_name} 应用nft-fullcone Linux 6.12兼容补丁失败"
                     raise RuntimeError(msg)
         if pkg_name == "vlmcsd":
-            logger.info("%s为vlmcsd应用APK版本号修复补丁", cfg_name)
-            vlmcsd_patch_path = os.path.join(paths.openwrt_k, "patches", "vlmcsd-fix-apk-version.patch")
-            with open(vlmcsd_patch_path, encoding="utf-8") as f:
-                if not apply_patch(f.read(), path):
-                    msg = f"{cfg_name} 应用vlmcsd APK版本号修复补丁失败"
-                    raise RuntimeError(msg)
+            normalize_vlmcsd(Path(path) / "Makefile")
         if pkg_name == "luci-theme-7dollar":
             logger.info("%s为7Dollar应用保留已有主题设置补丁", cfg_name)
             theme_patch_path = os.path.join(paths.openwrt_k, "patches", "7dollar-preserve-theme-selection.patch")
@@ -449,15 +466,6 @@ def prepare_cfg(config: dict[str, Any],
                     msg = f"{cfg_name} 应用luci-app-passwall ImageBuilder环境兼容补丁失败"
                     raise RuntimeError(msg)
         if pkg_name == "hexsen929":
-            remove_duplicate_feed_packages(path, openwrt.path, config["openwrt"])
-            tuic_path = os.path.join(path, "tuic-client")
-            if os.path.isdir(tuic_path):
-                logger.info("%s为tuic-client应用上游下载修复补丁", cfg_name)
-                tuic_patch_path = os.path.join(paths.openwrt_k, "patches", "tuic-client-restore-download.patch")
-                with open(tuic_patch_path, encoding="utf-8") as f:
-                    if not apply_patch(f.read(), tuic_path):
-                        msg = f"{cfg_name} 应用tuic-client下载修复补丁失败"
-                        raise RuntimeError(msg)
             fileassistant_path = os.path.join(path, "luci-app-fileassistant")
             if os.path.isdir(fileassistant_path):
                 logger.info("%s为luci-app-fileassistant应用APK版本号修复补丁", cfg_name)
@@ -496,6 +504,32 @@ def prepare_cfg(config: dict[str, Any],
             shutil.copytree(pkg_path, path, symlinks=True)
             if os.path.isdir(os.path.join(path, ".git")):
                 shutil.rmtree(os.path.join(path, ".git"))
+
+    providers = [(Path(openwrt.path) / "feeds" / feed, -1) for feed in ("packages", "luci")]
+    providers.extend((Path(openwrt.path) / "package" / "cmzj_packages" / name, 0) for name in config["extpackages"])
+    if os.path.isdir(local_packages_path):
+        providers.extend((Path(openwrt.path) / "package" / "cmzj_packages" / name, 2)
+                         for name in sorted(os.listdir(local_packages_path)) if os.path.isdir(os.path.join(local_packages_path, name)))
+    for removed in remove_package_duplicates(providers, get_selected_package_names(config["openwrt"])):
+        logger.info("%s移除旧的重复软件包定义: %s", cfg_name, removed)
+
+    resolved_versions = []
+    for spec in config["upstream_updates"].get("source_packages", []):
+        makefile = Path(openwrt.path) / spec["path"] / "Makefile"
+        resolved = update_source_package(makefile, spec, config["upstream_releases"][spec["repository"]])
+        resolved_versions.append(resolved)
+        logger.info("%s采用 %s %s，SHA256=%s", cfg_name, spec["repository"], resolved["version"], resolved["sha256"])
+    for spec in config["upstream_updates"].get("binary_packages", []):
+        release = config["upstream_releases"][spec["repository"]]
+        package_path = Path(openwrt.path) / spec["path"]
+        if spec["kind"] == "lucky":
+            resolved = update_lucky(package_path / "Makefile", release)
+        elif spec["kind"] == "tuic-client":
+            resolved = create_tuic_package(package_path, release)
+        else:
+            raise ValueError(f"未知上游软件包类型: {spec['kind']}")
+        resolved_versions.append(resolved)
+        logger.info("%s采用 %s %s，并保留各架构 SHA256 校验", cfg_name, spec["repository"], resolved["version"])
 
     # 替换golang版本
     golang_path = os.path.join(openwrt.path, "feeds", "packages", "lang", "golang")
@@ -578,6 +612,9 @@ def prepare_cfg(config: dict[str, Any],
     logger.info("%s准备自定义文件...", cfg_name)
     files_path = os.path.join(openwrt.path, "files")
     shutil.copytree(global_files_path, files_path)
+    with open(os.path.join(files_path, "etc", "openwrt-k_versions.json"), "w", encoding="utf-8") as f:
+        json.dump(resolved_versions, f, ensure_ascii=False, indent=2)
+        f.write("\n")
     arch, version = openwrt.get_arch()
     match arch:
         case "i386":

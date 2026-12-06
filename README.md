@@ -7,6 +7,20 @@
 [![Workflow Status](https://github.com/chenmozhijin/OpenWrt-K/actions/workflows/build-openwrt.yml/badge.svg)](https://github.com/chenmozhijin/OpenWrt-K/actions)
 > OpenWRT软件包与固件自动云编译
 
+## 本分支的软件更新方式
+
+系统基线在 `config/x86_64/OpenWrt-K/compile.config` 中选择，当前为 OpenWrt 25.12.6。
+`feeds_branch=openwrt-25.12` 让官方软件源每次构建都获取兼容分支的最新提交，不再使用发行标签内置的旧提交快照。
+
+扩展软件源由 `config/x86_64/OpenWrt-K/extpackages.config` 指定仓库和分支，当前不设置固定提交。
+`source_pins.config` 也不再固定额外来源的提交。
+Lucky、frp、cloudflared、Tailscale 等程序由 `upstream_updates.json` 指定上游仓库，构建时查询最新稳定 Release，更新打包版本和 SHA256；该配置不写死版本号。
+Lua/JavaScript 插件与主题跟随各自配置分支的最新源码。
+
+每次构建解析的程序版本与校验值记录在固件 `/etc/openwrt-k_versions.json`，便于核对。
+获取新版或校验数据失败时会停止构建，不会悄悄退回旧版或关闭下载校验。
+“仅发布 / release_only”模式按其用途复用原有构建产物，不会重新获取软件源码。
+
 ## 目录
 
 [README](https://github.com/chenmozhijin/OpenWrt-K#openwrt-k):

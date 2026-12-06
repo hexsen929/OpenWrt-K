@@ -51,6 +51,10 @@ jobs:
       - name: 建立环境
         uses: ./.github/action/prepare
 
+      - name: 检查上游自动更新逻辑
+        working-directory: /opt/OpenWrt-K
+        run: python3 -m unittest discover -s tests -p 'test_upstream_updates.py' -v
+
       - name: 准备
         id: run
         working-directory: /opt/OpenWrt-K

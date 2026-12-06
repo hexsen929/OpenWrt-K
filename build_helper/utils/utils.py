@@ -157,7 +157,13 @@ def setup_env(full: bool = False, clear: bool = False) -> None:
 
 
 def apply_patch(patch: str, target: str) -> bool:
-    result = subprocess.run(["patch", "-p1", "-d", target],
+    args = ["patch", "--batch", "-p1", "-d", target]
+    check = subprocess.run([*args, "--forward", "--dry-run"], input=patch, text=True, capture_output=True)
+    if check.returncode != 0:
+        # A rolling upstream may already contain this compatibility fix.
+        reverse = subprocess.run([*args, "--reverse", "--dry-run"], input=patch, text=True, capture_output=True)
+        return reverse.returncode == 0
+    result = subprocess.run([*args, "--forward"],
                             input=patch,
                             text=True,
                             capture_output=True,
