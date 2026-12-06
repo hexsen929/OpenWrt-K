@@ -475,6 +475,12 @@ def prepare_cfg(config: dict[str, Any],
                     if not apply_patch(f.read(), tailscale_feed_path):
                         msg = f"{cfg_name} 应用luci-app-tailscale Tailscale文件冲突修复补丁失败"
                         raise RuntimeError(msg)
+                logger.info("%s为luci-app-tailscale应用日志命令ACL兼容补丁", cfg_name)
+                tailscale_log_patch_path = os.path.join(paths.openwrt_k, "patches", "luci-app-tailscale-fix-log-acl.patch")
+                with open(tailscale_log_patch_path, encoding="utf-8") as f:
+                    if not apply_patch(f.read(), tailscale_path):
+                        msg = f"{cfg_name} 应用luci-app-tailscale日志命令ACL兼容补丁失败"
+                        raise RuntimeError(msg)
 
     local_packages_path = os.path.join(paths.openwrt_k, "packages")
     if os.path.isdir(local_packages_path):

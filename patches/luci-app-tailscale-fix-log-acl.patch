@@ -1,0 +1,22 @@
+--- a/htdocs/luci-static/resources/view/tailscale/log.js
++++ b/htdocs/luci-static/resources/view/tailscale/log.js
+@@ -10,7 +10,8 @@
+ 			L.resolveDefault(fs.stat('/sbin/logread'), null),
+ 			L.resolveDefault(fs.stat('/usr/sbin/logread'), null)
+ 		]);
+-		const logger = stat[0] ? stat[0].path : stat[1] ? stat[1].path : null;
++		// Use the requested path: fs.stat() resolves symlinks, while ACLs match command paths.
++		const logger = stat[0] ? '/sbin/logread' : stat[1] ? '/usr/sbin/logread' : null;
+ 
+ 		const logdata = await fs.exec_direct(logger, ['-e', 'tailscale']);
+ 		const statusMappings = {
+--- a/root/usr/share/rpcd/acl.d/luci-app-tailscale.json
++++ b/root/usr/share/rpcd/acl.d/luci-app-tailscale.json
+@@ -5,6 +5,7 @@
+ 			"file": {
+ 				"/sbin/ip -s -j ad": [ "exec" ],
+ 				"/sbin/logread -e tailscale": [ "exec" ],
++				"/usr/sbin/logread -e tailscale": [ "exec" ],
+ 				"/usr/sbin/tailscale status --json": [ "exec" ],
+ 				"/usr/sbin/tailscale login": [ "exec" ],
+ 				"/usr/sbin/tailscale logout": [ "exec" ]
