@@ -1,4 +1,5 @@
 import ast
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,12 @@ from build_helper.utils.upstream import (create_tuic_package, normalize_vlmcsd, 
 
 
 class UpstreamUpdateTests(unittest.TestCase):
+    def test_project_and_generator_defaults_do_not_restore_commit_pins(self):
+        for path in Path("config").rglob("*.config"):
+            self.assertIsNone(re.search(r"^EXT_PACKAGES_COMMIT\[", path.read_text(), re.MULTILINE), str(path))
+            if path.name == "source_pins.config":
+                self.assertIsNone(re.search(r"^[^#\n]+_commit=.+", path.read_text(), re.MULTILINE), str(path))
+
     def test_release_validation(self):
         self.assertEqual(stable_version({"tag_name": "app/v4.2.0"}, "app/v"), "4.2.0")
         for release in ({"tag_name": "v1.0", "prerelease": True}, {"tag_name": "v1.0", "draft": True},
@@ -61,7 +68,7 @@ class UpstreamUpdateTests(unittest.TestCase):
             self.assertIn("/etc/config/lucky.daji/", path.read_text())
             path.write_text(original)
             release["assets"][0]["digest"] = None
-            with self.assertRaises((ValueError, TypeError)):
+            with self.assertRaises(ValueError):
                 update_lucky(path, release)
 
     def test_tuic_is_created_without_pinning_a_removed_package_repository(self):

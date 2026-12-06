@@ -1,0 +1,14 @@
+{
+	"admin/system/webadmin": {
+		"title": "Web Admin",
+		"order": 1,
+		"action": {
+			"type": "alias",
+			"path": "admin/services/uhttpd"
+		},
+		"depends": {
+			"acl": [ "luci-app-uhttpd" ],
+			"uci": { "uhttpd": true }
+		}
+	}
+}
