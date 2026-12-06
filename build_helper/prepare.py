@@ -450,6 +450,14 @@ def prepare_cfg(config: dict[str, Any],
                     raise RuntimeError(msg)
         if pkg_name == "hexsen929":
             remove_duplicate_feed_packages(path, openwrt.path, config["openwrt"])
+            tuic_path = os.path.join(path, "tuic-client")
+            if os.path.isdir(tuic_path):
+                logger.info("%s为tuic-client应用上游下载修复补丁", cfg_name)
+                tuic_patch_path = os.path.join(paths.openwrt_k, "patches", "tuic-client-restore-download.patch")
+                with open(tuic_patch_path, encoding="utf-8") as f:
+                    if not apply_patch(f.read(), tuic_path):
+                        msg = f"{cfg_name} 应用tuic-client下载修复补丁失败"
+                        raise RuntimeError(msg)
             fileassistant_path = os.path.join(path, "luci-app-fileassistant")
             if os.path.isdir(fileassistant_path):
                 logger.info("%s为luci-app-fileassistant应用APK版本号修复补丁", cfg_name)
