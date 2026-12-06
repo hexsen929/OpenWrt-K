@@ -1,0 +1,11 @@
+{
+	"admin/apps": {
+		"title": "应用",
+		"order": 39,
+		"action": {
+			"type": "view",
+			"path": "openwrt-k/apps"
+		},
+		"depends": {}
+	}
+}
