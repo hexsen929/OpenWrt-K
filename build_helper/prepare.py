@@ -473,7 +473,16 @@ def prepare_cfg(config: dict[str, Any],
                 if not apply_patch(f.read(), path):
                     msg = f"{cfg_name} 应用luci-app-passwall ImageBuilder环境兼容补丁失败"
                     raise RuntimeError(msg)
+            passwall_compat_patch = os.path.join(paths.openwrt_k, "patches", "passwall-tailscale-loopback.patch")
+            with open(passwall_compat_patch, encoding="utf-8") as f:
+                if not apply_patch(f.read(), path):
+                    raise RuntimeError(f"{cfg_name} 应用PassWall/Tailscale回环兼容补丁失败")
         if pkg_name == "hexsen929":
+            mosdns_ui_path = os.path.join(path, "luci-app-mosdns")
+            if os.path.isdir(mosdns_ui_path):
+                with open(os.path.join(paths.openwrt_k, "patches", "luci-app-mosdns-remote-socks5.patch"), encoding="utf-8") as f:
+                    if not apply_patch(f.read(), mosdns_ui_path):
+                        raise RuntimeError(f"{cfg_name} 应用MosDNS上游代理兼容补丁失败")
             fileassistant_path = os.path.join(path, "luci-app-fileassistant")
             if os.path.isdir(fileassistant_path):
                 logger.info("%s为luci-app-fileassistant应用APK版本号修复补丁", cfg_name)

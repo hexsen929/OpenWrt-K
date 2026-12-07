@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$INTERFACE" = tailscale ] || exit 0
+case "$ACTION" in
+  ifup|ifupdate) /bin/sh /usr/libexec/openwrt-k-passwall-tailscale ;;
+esac

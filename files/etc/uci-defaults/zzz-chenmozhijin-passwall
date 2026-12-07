@@ -9,10 +9,11 @@ pkg_installed() {
 }
 
 has_custom_passwall_config() {
-  local tcp_node
+  local node tcp_node
+  node="$(uci -q get passwall.@global[0].node)"
   tcp_node="$(uci -q get passwall.@global[0].tcp_node)"
   # myshunt 也可能来自已保留的用户配置，不能据此重新初始化。
-  [ -n "$tcp_node" ]
+  [ -n "$node" ] || [ -n "$tcp_node" ]
 }
 
 sleep 5
@@ -44,14 +45,15 @@ if pkg_installed luci-app-passwall; then
   uci set passwall.@global[0].udp_proxy_mode='chnroute'
   uci set passwall.@global[0].when_chnroute_default_dns='chinadns_ng'
   
-  # DNS配置：优先使用 AdGuardHome，其次是 mosdns
-  if pkg_installed luci-app-adguardhome; then
+  # DNS配置：MosDNS负责分流并查询加密上游，避免经AdGuardHome回到本机53端口。
+  if pkg_installed mosdns; then
+    uci set passwall.@global[0].remote_dns='127.0.0.1:5335'
+    uci set passwall.@global[0].direct_dns='127.0.0.1:5335'
+    uci set passwall.@global[0].direct_dns_udp='127.0.0.1:5335'
+  elif pkg_installed luci-app-adguardhome; then
     uci set passwall.@global[0].remote_dns='127.0.0.1:53'
     uci set passwall.@global[0].direct_dns_udp='127.0.0.1:53'
     uci set passwall.@global[0].tcp_node_socks_port='1070'
-  elif pkg_installed mosdns; then
-    uci set passwall.@global[0].remote_dns='127.0.0.1:5335'
-    uci set passwall.@global[0].direct_dns_udp='127.0.0.1:5335'
   fi
 
   # 转发配置

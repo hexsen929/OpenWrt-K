@@ -1,0 +1,9 @@
+#!/bin/sh
+# Preserve Tailscale's anti-spoof protection on real interfaces. PassWall's
+# locally generated TPROXY packets can legitimately retain a CGNAT WAN source.
+
+command -v nft >/dev/null 2>&1 || exit 0
+nft list chain inet passwall PSW_RULE >/dev/null 2>&1 || exit 0
+chain=$(nft list chain ip filter ts-input 2>/dev/null) || exit 0
+printf '%s\n' "$chain" | grep -q 'openwrt-k-pw-loopback' && exit 0
+nft 'insert rule ip filter ts-input iifname "lo" meta mark 0x50005731 counter return comment "openwrt-k-pw-loopback"'

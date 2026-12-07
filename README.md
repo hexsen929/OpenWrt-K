@@ -25,6 +25,11 @@ Tailscale 的隧道地址与路由由守护进程维护，网络接口使用 `pr
 控制服务器直连受阻时，可在 `/etc/config/tailscale` 的 `settings` 段设置 `control_proxy` 为现有 HTTP/SOCKS5 代理地址。
 该选项默认不设置，不会在固件中写入设备专用的代理端口。
 
+使用 AdGuard Home 与 MosDNS 时，DNS 请求按 AdGuard Home → MosDNS → 上游解析器转发。
+MosDNS 的 `remote_socks5` 可指定现有本机 SOCKS 代理，仅用于国外/流媒体上游连接；国内上游继续使用原配置。
+保留 PassWall 已有节点配置，不会因为新版将 `tcp_node` 改名为 `node` 而重新初始化。
+Tailscale 与 PassWall 共用时，仅对回环接口上带 PassWall 标记的本机代理流量添加兼容规则，保持其他接口上的防伪造规则。
+
 ## 目录
 
 [README](https://github.com/chenmozhijin/OpenWrt-K#openwrt-k):

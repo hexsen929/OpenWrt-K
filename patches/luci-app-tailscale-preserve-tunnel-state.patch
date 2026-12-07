@@ -94,3 +94,9 @@
  fi
  
  # Configure exit node firewall rules
+@@ -145,3 +151,5 @@
+ [ -n "$(uci changes dhcp)" ] && uci commit dhcp && /etc/init.d/dnsmasq reload
+ [ -n "$(uci changes network)" ] && uci commit network && /etc/init.d/network reload
+ [ -n "$(uci changes firewall)" ] && uci commit firewall && /etc/init.d/firewall reload
++
++[ ! -r /usr/libexec/openwrt-k-passwall-tailscale ] || /bin/sh /usr/libexec/openwrt-k-passwall-tailscale

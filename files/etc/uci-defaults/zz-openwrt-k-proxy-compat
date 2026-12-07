@@ -1,0 +1,3 @@
+#!/bin/sh
+/bin/sh /usr/libexec/openwrt-k-passwall-tailscale
+exit 0
