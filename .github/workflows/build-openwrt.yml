@@ -36,7 +36,7 @@ permissions:
   discussions: write
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 env:
   GITHUB_TOKEN: ${{ github.token }}
   BUILD_HELPER_DEBUG: true

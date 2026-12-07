@@ -30,6 +30,16 @@ def refresh_feed_refs(content: str, branch: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def relocate_package_includes(content: str) -> str:
+    """Keep feed helper includes valid after a recipe is moved to cmzj_packages."""
+    pattern = r"^(\s*(?:-?include|sinclude)\s+)(?:\.\./)+(luci\.mk|lang/(?:golang|rust|python|node)/[^\s]+\.mk)(\s*(?:#.*)?)$"
+    def replace(match: re.Match) -> str:
+        helper = match[2]
+        target = "luci/luci.mk" if helper == "luci.mk" else f"packages/{helper}"
+        return f"{match[1]}$(TOPDIR)/feeds/{target}{match[3]}"
+    return re.sub(pattern, replace, content, flags=re.MULTILINE)
+
+
 def set_make_value(content: str, key: str, value: str) -> str:
     pattern = rf"^{re.escape(key)}\s*:?=.*$"
     updated, count = re.subn(pattern, lambda _: f"{key}:={value}", content, count=1, flags=re.MULTILINE)

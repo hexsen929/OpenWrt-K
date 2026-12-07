@@ -1,15 +1,47 @@
 import ast
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from build_helper.utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs,
+from build_helper.utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs, relocate_package_includes,
                                         remove_package_duplicates, stable_version, update_lucky,
                                         update_source_package)
 
 
 class UpstreamUpdateTests(unittest.TestCase):
+    def test_relocated_feed_recipe_can_load_its_build_helpers(self):
+        make = shutil.which("gmake") or shutil.which("make")
+        self.assertIsNotNone(make)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            recipe = root / "package/cmzj_packages/frp"
+            recipe.mkdir(parents=True)
+            helpers = {
+                "feeds/packages/lang/golang/golang-package.mk": "GO_HELPER:=loaded",
+                "feeds/packages/lang/rust/rust-package.mk": "RUST_HELPER:=loaded",
+                "feeds/luci/luci.mk": "LUCI_HELPER:=loaded",
+            }
+            for path, value in helpers.items():
+                helper = root / path
+                helper.parent.mkdir(parents=True, exist_ok=True)
+                helper.write_text(value + "\n")
+            original = "include ../../lang/golang/golang-package.mk\ninclude ../../../lang/rust/rust-package.mk\ninclude ../../luci.mk\ncheck:\n\t@test '$(GO_HELPER) $(RUST_HELPER) $(LUCI_HELPER)' = 'loaded loaded loaded'\n"
+            (recipe / "Makefile").write_text(original)
+            broken = subprocess.run([make, "-s", "check", f"TOPDIR={root}"], cwd=recipe, capture_output=True, text=True)
+            self.assertNotEqual(broken.returncode, 0)
+            fixed = relocate_package_includes(original)
+            self.assertEqual(relocate_package_includes(fixed), fixed)
+            (recipe / "Makefile").write_text(fixed)
+            result = subprocess.run([make, "-s", "check", f"TOPDIR={root}"], cwd=recipe, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_package_local_includes_are_preserved(self):
+        original = "include ../common.mk\ninclude $(INCLUDE_DIR)/package.mk\n# include ../../lang/golang/golang-package.mk\n"
+        self.assertEqual(relocate_package_includes(original), original)
+
     def test_local_luci_packages_are_visible_to_metadata_scan(self):
         for path in Path("packages").glob("*/Makefile"):
             content = path.read_text()

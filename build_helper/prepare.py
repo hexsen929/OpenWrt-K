@@ -23,7 +23,7 @@ from .utils.openwrt import OpenWrt
 from .utils.paths import paths
 from .utils.repo import compiler, get_current_commit, get_release_suffix, user_repo
 from .utils.upload import uploader
-from .utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs,
+from .utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs, relocate_package_includes,
                              remove_package_duplicates, stable_version, update_lucky, update_source_package)
 from .utils.utils import apply_patch, parse_config, parse_optional_config
 
@@ -312,15 +312,15 @@ def prepare(configs: dict[str, dict[str, Any]]) -> None:
         logger.debug("处理拓展包 %s", path)
         for root, dirs, files in os.walk(path):
 
-            # 修复Makefile中luci.mk的路径
+            # 扩展包离开原 feed 目录后，LuCI/语言工具链的相对路径不再有效。
             for file in files:
                 if file == "Makefile":
                     with open(os.path.join(root, file), encoding="utf-8") as f:
                         content = f.read()
-                    content = content.replace(r"../../luci.mk", r"$(TOPDIR)/feeds/luci/luci.mk")
+                    content = relocate_package_includes(content)
                     with open(os.path.join(root, file), "w", encoding="utf-8") as f:
                         f.write(content)
-                    logger.info("修复%s中luci.mk的路径", os.path.join(root, file))
+                    logger.info("修复%s中feed构建工具的路径", os.path.join(root, file))
 
             # 创建符号链接以修复中文支持
             for _dir in dirs:
@@ -422,6 +422,14 @@ def prepare_cfg(config: dict[str, Any],
     shutil.rmtree(os.path.join(openwrt.path, "feeds", "packages", "admin", "netdata"), ignore_errors=True)
     shutil.copytree(os.path.join(cloned_repos[get_repo_key("https://github.com/immortalwrt/packages", "", config["source_pins"].get("immortalwrt_packages_commit"))], "admin", "netdata"),
                         os.path.join(openwrt.path, "feeds", "packages", "admin", "netdata"), symlinks=True)
+    netdata_makefile = Path(openwrt.path) / "feeds/packages/admin/netdata/Makefile"
+    if "protobuf-compat" in netdata_makefile.read_text(encoding="utf-8"):
+        # Netdata from the rolling feed requires its matching compatibility protobuf.
+        protobuf_source = Path(cloned_repos[get_repo_key("https://github.com/immortalwrt/packages", "", config["source_pins"].get("immortalwrt_packages_commit"))]) / "libs/protobuf/protobuf-compat"
+        protobuf_target = Path(openwrt.path) / "feeds/packages/libs/protobuf-compat"
+        shutil.rmtree(protobuf_target, ignore_errors=True)
+        shutil.copytree(protobuf_source, protobuf_target, symlinks=True)
+        logger.info("%s同步netdata所需的protobuf-compat运行库与host编译器", cfg_name)
     # 更新smartdns
     shutil.rmtree(os.path.join(openwrt.path, "feeds", "luci", "applications", "luci-app-smartdns"), ignore_errors=True)
     shutil.rmtree(os.path.join(openwrt.path, "feeds", "packages", "net", "smartdns"), ignore_errors=True)
