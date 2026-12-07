@@ -23,8 +23,8 @@ dns:
   ratelimit_whitelist: []
   refuse_any: false
   upstream_dns:
-    - 223.5.5.5
-  upstream_dns_file: /etc/AdGuardHome-dnslist(by cmzj).yaml
+    - 127.0.0.1:5335
+  upstream_dns_file: ""
   bootstrap_dns:
     - 119.29.29.29
     - 223.5.5.5

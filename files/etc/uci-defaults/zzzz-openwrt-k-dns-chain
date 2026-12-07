@@ -1,0 +1,3 @@
+#!/bin/sh
+# A new copy is installed by each firmware, after sysupgrade restores /etc.
+/bin/sh /usr/libexec/openwrt-k-dns-chain

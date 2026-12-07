@@ -26,6 +26,11 @@ Tailscale 的隧道地址与路由由守护进程维护，网络接口使用 `pr
 该选项默认不设置，不会在固件中写入设备专用的代理端口。
 
 使用 AdGuard Home 与 MosDNS 时，DNS 请求按 AdGuard Home → MosDNS → 上游解析器转发。
+新装和升级后的首次启动都会运行 `zzzz-openwrt-k-dns-chain`，将 DNS 入口统一为 AdGuard Home:53 → MosDNS:5335，dnsmasq:5353 继续提供 DHCP/内部解析。
+国内、国外域名均先经过 AdGuard Home；国内上游仍由 MosDNS 直连，国外上游由 MosDNS 配置决定。
+保留配置升级时，迁移只调整监听/转发关系与 DHCP DNS 广播，先备份旧文件，保留 AdGuard Home 用户、过滤规则及 MosDNS 上游、PassWall 节点。
+备份保存在 `/etc/openwrt-k/dns-chain-backup.*`。使用独立自定义 MosDNS YAML 时自动迁移会停止并保留原文件，需按自定义监听关系配置。
+升级前仍需确保旧系统的备份包含 `/etc/AdGuardHome.yaml`、`/etc/config/mosdns`、`/etc/config/passwall` 及 `/etc/mosdns/`；新镜像无法补回旧系统未备份的数据。
 MosDNS 的 `remote_socks5` 可指定现有本机 SOCKS 代理，仅用于国外/流媒体上游连接；国内上游继续使用原配置。
 保留 PassWall 已有节点配置，不会因为新版将 `tcp_node` 改名为 `node` 而重新初始化。
 Tailscale 与 PassWall 共用时，仅对回环接口上带 PassWall 标记的本机代理流量添加兼容规则，保持其他接口上的防伪造规则。

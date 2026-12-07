@@ -1,0 +1,121 @@
+#!/bin/sh
+# Run once after each firmware installation, including restored sysupgrade configs.
+# OPENWRT_K_DNS_ROOT is used by the migration tests; it is empty on the router.
+root="${OPENWRT_K_DNS_ROOT:-}"
+yaml="$root/etc/AdGuardHome.yaml"
+awk_script="$root/usr/share/openwrt-k/adguard-dns-chain.awk"
+backup_root="$root/etc/openwrt-k"
+changed=0
+
+fail() {
+    echo "OpenWrt-K DNS 链路迁移失败：$1" >&2
+    exit 1
+}
+
+[ -s "$yaml" ] && [ -s "$root/etc/config/mosdns" ] &&
+    [ -f "$root/etc/init.d/AdGuardHome" ] && [ -f "$root/etc/init.d/mosdns" ] || exit 0
+
+# A custom MosDNS YAML may define a different listener. Do not overwrite it.
+case "$(uci -q get mosdns.config.configfile)" in
+    ""|/var/etc/mosdns.json) ;;
+    *) fail "MosDNS 使用自定义配置文件，保留原文件并停止自动迁移" ;;
+esac
+
+lan_ip=$(uci -q get network.lan.ipaddr)
+lan_ip=${lan_ip%% *}
+lan_ip=${lan_ip%%/*}
+case "$lan_ip" in
+    ''|*[!0-9.]*) fail "无法识别 LAN IPv4 地址" ;;
+esac
+
+umask 077
+candidate=$(mktemp "$yaml.chain.XXXXXX") || fail "无法创建临时配置"
+trap 'rm -f "$candidate"' EXIT HUP INT TERM
+awk -f "$awk_script" "$yaml" > "$candidate" || fail "无法识别 AdGuard Home DNS 配置段"
+
+yaml_changed=0
+cmp -s "$yaml" "$candidate" || yaml_changed=1
+
+set_value() {
+    [ "$(uci -q get "$1")" = "$2" ] && return 0
+    uci set "$1=$2" || fail "无法设置 $1"
+    changed=1
+}
+
+set_value mosdns.config.enabled 1
+set_value mosdns.config.listen_port 5335
+set_value mosdns.config.configfile /var/etc/mosdns.json
+set_value mosdns.config.redirect 0
+set_value mosdns.config.local_dns_redirect 0
+
+# Keep existing domestic/encrypted upstream lists, including private endpoints.
+if [ -z "$(uci -q get mosdns.config.local_dns)" ]; then
+    uci add_list mosdns.config.local_dns=223.5.5.5 || fail "无法设置国内上游"
+    uci add_list mosdns.config.local_dns=223.6.6.6 || fail "无法设置国内上游"
+    set_value mosdns.config.custom_local_dns 1
+    changed=1
+fi
+if [ -z "$(uci -q get mosdns.config.remote_dns)" ]; then
+    uci add_list mosdns.config.remote_dns=tls://1.1.1.1 || fail "无法设置加密上游"
+    changed=1
+fi
+
+set_value dhcp.@dnsmasq[0].port 5353
+set_value AdGuardHome.AdGuardHome.enabled 1
+set_value AdGuardHome.AdGuardHome.redirect exchange
+set_value AdGuardHome.AdGuardHome.old_redirect exchange
+set_value AdGuardHome.AdGuardHome.old_port 5353
+
+# DHCP keeps its other options and advertises the router's own port-53 resolver.
+dns_option="6,$lan_ip"
+have_dns=0
+for option in $(uci -q get dhcp.lan.dhcp_option); do
+    case "$option" in
+        "$dns_option") have_dns=1 ;;
+        6,*) uci -q del_list "dhcp.lan.dhcp_option=$option" || fail "无法迁移 DHCP DNS"; changed=1 ;;
+    esac
+done
+if [ "$have_dns" = 0 ]; then
+    uci add_list "dhcp.lan.dhcp_option=$dns_option" || fail "无法设置 DHCP DNS"
+    changed=1
+fi
+
+if [ -s "$root/etc/config/passwall" ]; then
+    set_value passwall.@global[0].direct_dns_mode udp
+    set_value passwall.@global[0].direct_dns 127.0.0.1:5335
+    set_value passwall.@global[0].direct_dns_udp 127.0.0.1:5335
+    set_value passwall.@global[0].remote_dns 127.0.0.1:5335
+    set_value passwall.@global[0].dns_redirect 0
+fi
+
+[ "$changed" = 1 ] || [ "$yaml_changed" = 1 ] || exit 0
+
+# UCI changes are still staged: backup files contain the pre-migration settings.
+mkdir -p "$backup_root" || fail "无法创建备份目录"
+backup=$(mktemp -d "$backup_root/dns-chain-backup.XXXXXX") || fail "无法备份原设置"
+cp -p "$yaml" "$backup/AdGuardHome.yaml" || fail "无法备份 AdGuard Home"
+for config in mosdns dhcp AdGuardHome passwall; do
+    [ ! -f "$root/etc/config/$config" ] || cp -p "$root/etc/config/$config" "$backup/$config" || fail "无法备份 $config"
+done
+
+if [ "$yaml_changed" = 1 ]; then
+    "$root/etc/init.d/AdGuardHome" stop || fail "无法停止 AdGuard Home"
+    # Prevent the stopping daemon from writing its old in-memory config back.
+    awk -f "$awk_script" "$yaml" > "$candidate" || fail "无法更新已停止服务的配置"
+    chmod 600 "$candidate"
+    mv -f "$candidate" "$yaml" || fail "无法保存 AdGuard Home 配置"
+fi
+
+for config in mosdns dhcp AdGuardHome passwall; do
+    [ ! -f "$root/etc/config/$config" ] || uci commit "$config" || fail "无法保存 $config"
+done
+"$root/etc/init.d/mosdns" enable
+"$root/etc/init.d/AdGuardHome" enable
+"$root/etc/init.d/mosdns" restart || fail "无法启动 MosDNS"
+"$root/etc/init.d/dnsmasq" restart || fail "无法启动 dnsmasq"
+"$root/etc/init.d/AdGuardHome" restart || fail "无法启动 AdGuard Home"
+if [ "$(uci -q get passwall.@global[0].enabled)" = 1 ]; then
+    "$root/etc/init.d/passwall" restart || fail "无法恢复 PassWall"
+fi
+echo "OpenWrt-K DNS 链路已设置：AdGuard Home:53 → MosDNS:5335；dnsmasq:5353。原配置备份：$backup"
+exit 0

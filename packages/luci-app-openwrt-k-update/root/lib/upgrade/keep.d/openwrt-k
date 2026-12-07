@@ -1,5 +1,9 @@
 # OpenWrt-K configurations outside the packages' standard UCI conffiles.
 # A glob also covers the DNS list file whose name contains a space.
 /etc/AdGuardHome*.yaml
+/etc/config/mosdns
+/etc/config/AdGuardHome
+/etc/config/passwall
+/etc/mosdns/
 /etc/passwall/
 /usr/share/passwall/rules/
