@@ -149,8 +149,12 @@ class OpenWrt(OpenWrtBase):
 
         self.tag_branch = tag_branch
 
-    def feed_update(self) -> None:
-        result = subprocess.run([os.path.join(self.path, "scripts", "feeds"), 'update', '-a'], cwd=self.path, capture_output=True, text=True)
+    def feed_update(self, *, index_only: bool = False) -> None:
+        args = [os.path.join(self.path, "scripts", "feeds"), 'update']
+        if index_only:
+            args.append('-i')
+        args.append('-a')
+        result = subprocess.run(args, cwd=self.path, capture_output=True, text=True)
         if result.returncode != 0:
             logger.error("运行命令：scripts/feeds update -a失败\nstdout: %s\nstderr: %s", result.stdout, result.stderr)
             raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)

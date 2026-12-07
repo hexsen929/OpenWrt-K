@@ -550,6 +550,9 @@ def prepare_cfg(config: dict[str, Any],
                                               config["openwrtext"]["golang_version"],
                                               config["source_pins"].get("packages_lang_golang_commit"))], golang_path)
     fix_versioned_golang_host_dependencies(os.path.join(openwrt.path, "feeds", "packages"))
+    # Recipes added or replaced after the initial fetch must enter the feed indexes
+    # before install -a creates package/feeds symlinks (notably protobuf-compat).
+    openwrt.feed_update(index_only=True)
     openwrt.feed_install()
     # 修复问题
     openwrt.fix_problems()
@@ -559,6 +562,9 @@ def prepare_cfg(config: dict[str, Any],
     for package_name in get_selected_package_names(config["openwrt"]):
         if os.path.isfile(os.path.join(local_packages_path, package_name, "Makefile")) and openwrt.get_package_config(package_name) != "y":
             raise RuntimeError(f"本地软件包 {package_name} 未进入最终配置，请检查软件包元数据")
+    if openwrt.get_package_config("netdata") == "y" and "protobuf-compat" in netdata_makefile.read_text(encoding="utf-8"):
+        if openwrt.get_package_config("protobuf-compat") != "y":
+            raise RuntimeError("Netdata需要的protobuf-compat未进入最终配置，请检查feed索引与依赖")
     if not openwrt.check_package_dependencies():
         msg = f"{cfg_name} 存在软件包依赖错误，请先修复依赖再继续编译"
         raise RuntimeError(msg)
