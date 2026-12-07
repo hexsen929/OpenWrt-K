@@ -21,6 +21,10 @@ Lua/JavaScript 插件与主题跟随各自配置分支的最新源码。
 获取新版或校验数据失败时会停止构建，不会悄悄退回旧版或关闭下载校验。
 “仅发布 / release_only”模式按其用途复用原有构建产物，不会重新获取软件源码。
 
+Tailscale 的隧道地址与路由由守护进程维护，网络接口使用 `proto=none`，避免网络事件清理正在使用的隧道。
+控制服务器直连受阻时，可在 `/etc/config/tailscale` 的 `settings` 段设置 `control_proxy` 为现有 HTTP/SOCKS5 代理地址。
+该选项默认不设置，不会在固件中写入设备专用的代理端口。
+
 ## 目录
 
 [README](https://github.com/chenmozhijin/OpenWrt-K#openwrt-k):

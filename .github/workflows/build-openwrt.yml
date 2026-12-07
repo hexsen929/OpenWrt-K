@@ -56,7 +56,7 @@ jobs:
 
       - name: 检查上游自动更新逻辑
         working-directory: /opt/OpenWrt-K
-        run: python3 -m unittest discover -s tests -p 'test_upstream_updates.py' -v
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: 准备
         id: run

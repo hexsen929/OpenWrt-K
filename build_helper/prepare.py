@@ -497,6 +497,10 @@ def prepare_cfg(config: dict[str, Any],
                     if not apply_patch(f.read(), tailscale_path):
                         msg = f"{cfg_name} 应用luci-app-tailscale日志命令ACL兼容补丁失败"
                         raise RuntimeError(msg)
+                tailscale_state_patch_path = os.path.join(paths.openwrt_k, "patches", "luci-app-tailscale-preserve-tunnel-state.patch")
+                with open(tailscale_state_patch_path, encoding="utf-8") as f:
+                    if not apply_patch(f.read(), tailscale_path):
+                        raise RuntimeError(f"{cfg_name} 应用Tailscale隧道地址与路由保护补丁失败")
 
     local_packages_path = os.path.join(paths.openwrt_k, "packages")
     if os.path.isdir(local_packages_path):
