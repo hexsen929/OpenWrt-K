@@ -40,6 +40,24 @@ def relocate_package_includes(content: str) -> str:
     return re.sub(pattern, replace, content, flags=re.MULTILINE)
 
 
+def ensure_line_after_unique(path: Path, marker: str, inserted_line: str) -> bool:
+    """Add one stable startup hook independently of adjacent upstream log text."""
+    content = path.read_text(encoding="utf-8")
+    lines = content.splitlines(keepends=True)
+    indices = [index for index, line in enumerate(lines) if line.rstrip("\r\n") == marker]
+    if len(indices) != 1:
+        raise ValueError(f"预期唯一启动锚点 {marker!r}，实际找到 {len(indices)} 个")
+    index = indices[0]
+    if index + 1 < len(lines) and lines[index + 1].rstrip("\r\n") == inserted_line:
+        return False
+    if any(line.rstrip("\r\n") == inserted_line for line in lines):
+        raise ValueError("兼容启动命令已存在于其他位置")
+    ending = "\r\n" if lines[index].endswith("\r\n") else "\n"
+    lines.insert(index + 1, inserted_line + ending)
+    path.write_text("".join(lines), encoding="utf-8")
+    return True
+
+
 def set_make_value(content: str, key: str, value: str) -> str:
     pattern = rf"^{re.escape(key)}\s*:?=.*$"
     updated, count = re.subn(pattern, lambda _: f"{key}:={value}", content, count=1, flags=re.MULTILINE)
@@ -203,3 +221,4 @@ def create_tuic_package(path: Path, release: dict) -> dict:
     path.mkdir(parents=True, exist_ok=True)
     (path / "Makefile").write_text(content, encoding="utf-8")
     return {"repository": "Itsusinn/tuic", "version": version, "tag": release["tag_name"], "asset_hashes": hashes}
+

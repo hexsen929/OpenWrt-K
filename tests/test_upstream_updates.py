@@ -6,12 +6,29 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from build_helper.utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs, relocate_package_includes,
+from build_helper.utils.upstream import (create_tuic_package, ensure_line_after_unique, normalize_vlmcsd, refresh_feed_refs, relocate_package_includes,
                                         remove_package_duplicates, stable_version, update_lucky,
                                         update_source_package)
 
 
 class UpstreamUpdateTests(unittest.TestCase):
+    def test_passwall_hook_insert_ignores_changed_neighboring_log_line(self):
+        command = '\t[ ! -r /usr/libexec/openwrt-k-passwall-tailscale ] || /bin/sh /usr/libexec/openwrt-k-passwall-tailscale'
+        marker = '\tstart_crontab "$1"'
+        for trailing in ['\techolog "运行完成！\\n"\n', '\tlog 0 "$(i18n "Running complete!")\\n"\n']:
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'app.sh'
+                path.write_text('start() {\n\tif true; then\n\t\t:\n\tfi\n\tstart_crontab "$1"\n' + trailing + '}\n')
+                self.assertTrue(ensure_line_after_unique(path, marker, command))
+                updated = path.read_text()
+                self.assertIn(marker + '\n' + command, updated)
+                self.assertFalse(ensure_line_after_unique(path, marker, command))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'app.sh'
+            path.write_text('start() {\n\tlog done\n}\n')
+            with self.assertRaises(ValueError):
+                ensure_line_after_unique(path, marker, command)
+
     def test_relocated_feed_recipe_can_load_its_build_helpers(self):
         make = shutil.which("gmake") or shutil.which("make")
         self.assertIsNotNone(make)
@@ -170,3 +187,4 @@ class UpstreamUpdateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

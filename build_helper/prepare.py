@@ -23,8 +23,9 @@ from .utils.openwrt import OpenWrt
 from .utils.paths import paths
 from .utils.repo import compiler, get_current_commit, get_release_suffix, user_repo
 from .utils.upload import uploader
-from .utils.upstream import (create_tuic_package, normalize_vlmcsd, refresh_feed_refs, relocate_package_includes,
-                             remove_package_duplicates, stable_version, update_lucky, update_source_package)
+from .utils.upstream import (create_tuic_package, ensure_line_after_unique, normalize_vlmcsd, refresh_feed_refs,
+                             relocate_package_includes, remove_package_duplicates, stable_version, update_lucky,
+                             update_source_package)
 from .utils.utils import apply_patch, parse_config, parse_optional_config
 
 
@@ -473,10 +474,15 @@ def prepare_cfg(config: dict[str, Any],
                 if not apply_patch(f.read(), path):
                     msg = f"{cfg_name} 应用luci-app-passwall ImageBuilder环境兼容补丁失败"
                     raise RuntimeError(msg)
-            passwall_compat_patch = os.path.join(paths.openwrt_k, "patches", "passwall-tailscale-loopback.patch")
-            with open(passwall_compat_patch, encoding="utf-8") as f:
-                if not apply_patch(f.read(), path):
-                    raise RuntimeError(f"{cfg_name} 应用PassWall/Tailscale回环兼容补丁失败")
+            passwall_app = Path(path) / "root/usr/share/passwall/app.sh"
+            try:
+                ensure_line_after_unique(
+                    passwall_app,
+                    '\tstart_crontab "$1"',
+                    '\t[ ! -r /usr/libexec/openwrt-k-passwall-tailscale ] || /bin/sh /usr/libexec/openwrt-k-passwall-tailscale'
+                )
+            except (OSError, ValueError) as error:
+                raise RuntimeError(f"{cfg_name} 无法安全添加 PassWall/Tailscale 兼容启动钩子: {error}") from error
         if pkg_name == "hexsen929":
             mosdns_ui_path = os.path.join(path, "luci-app-mosdns")
             if os.path.isdir(mosdns_ui_path):
